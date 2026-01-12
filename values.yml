@@ -1,0 +1,37 @@
+# Variables de configuración para el pipeline JFrog
+# Este archivo contiene todos los valores que se interpolan en pipelines.yml
+
+# ============================================
+# Configuración de Git
+# ============================================
+gitProvider: my_github              # Debe coincidir con el nombre de la integración Git en Pipelines
+repoPath: antonio/proyecto-maven-ejemplo   # Debe ser exactamente usuario/repositorio
+
+# ============================================
+# Configuración de Artifactory
+# ============================================
+artifactory: my_artifactory_integration     # Nombre EXACTO de la integración Artifactory en Pipelines
+
+# ============================================
+# Nombres de Repositorios Maven
+# ============================================
+deployerRepo: libs-release-local            # repo local de releases
+deployerSnapshotRepo: libs-snapshot-local   # repo local de snapshots
+resolverRepo: libs-release                  # repo virtual o local para releases
+resolverSnapshotRepo: libs-snapshot         # repo virtual o local para snapshots
+
+# ============================================
+# Configuración Avanzada
+# ============================================
+javaVersion: "17"
+mvnCommand: "clean install"
+
+xrayScanEnabled: true
+failOnXrayScan: false
+
+# ============================================
+# Configuración de Promoción
+# ============================================
+productionRepo: libs-prod-local             # repo local de producción (crear en Artifactory)
+releaseStatus: "RELEASED"
+promotionComment: "Build promovido a producción"

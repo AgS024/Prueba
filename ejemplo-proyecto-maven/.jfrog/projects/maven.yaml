@@ -1,0 +1,10 @@
+version: 1
+type: maven
+resolver:
+    serverId: artifactory
+    snapshotRepo: libs-snapshot
+    releaseRepo: libs-release
+deployer:
+    serverId: artifactory
+    snapshotRepo: libs-snapshot-local
+    releaseRepo: libs-release-local

@@ -1,0 +1,276 @@
+# JFrog Pipelines - Pipeline CI/CD Completo para Maven
+# Este archivo define un pipeline de integración continua y entrega continua
+# para un proyecto Maven, incluyendo compilación, pruebas, escaneo de seguridad
+# y promoción a producción.
+
+# ============================================
+# RESOURCES - Definición de Recursos
+# ============================================
+# Los recursos representan entidades que fluyen entre pasos del pipeline
+# Pueden ser repositorios Git, información de builds, o variables compartidas
+
+resources:
+  
+  # Recurso 1: Repositorio Git
+  # Este recurso se conecta con el repositorio de código fuente
+  # Cualquier cambio en el repositorio triggerea el pipeline
+  - name: maven_git_repo
+    type: GitRepo
+    configuration:
+      # Proveedor de Git (GitHub, GitLab, Bitbucket, etc.)
+      # Debe estar configurado en: Administration -> Integrations -> Git
+      gitProvider: {{ .Values.gitProvider }}
+      
+      # Ruta del repositorio (usuario/proyecto)
+      path: {{ .Values.repoPath }}
+      
+      # Ramas que activan el pipeline
+      branches:
+        # Trigger solo en cambios a la rama main
+        include: main
+        # Excluir ramas específicas si es necesario
+        # exclude: develop
+  
+  # Recurso 2: Build Info
+  # Este recurso almacena metadatos completos de cada compilación
+  # Incluye artefactos, dependencias, variables, timestamps, etc.
+  - name: maven_build_info
+    type: BuildInfo
+    configuration:
+      # Servidor Artifactory donde se almacena la información de build
+      sourceArtifactory: {{ .Values.artifactory }}
+
+# ============================================
+# PIPELINES - Definición del Pipeline
+# ============================================
+# Un pipeline es una serie de pasos que se ejecutan en secuencia o paralelo
+# Los pasos pueden depender de otros pasos o recursos
+
+pipelines:
+  
+  - name: maven_ci_cd_pipeline
+    
+    # Descripción del pipeline (opcional)
+    description: |
+      Pipeline CI/CD para proyecto Maven que incluye:
+      - Compilación y pruebas
+      - Publicación de artefactos en Artifactory
+      - Escaneo de seguridad con Xray
+      - Promoción a producción
+    
+    # ============================================
+    # PASO 1: Construir Proyecto Maven
+    # ============================================
+    steps:
+      
+      - name: maven_build
+        type: MvnBuild
+        
+        configuration:
+          
+          # Ubicación del código fuente (. = raíz del repositorio)
+          sourceLocation: .
+          
+          # Comando Maven a ejecutar
+          # clean: Limpia compilaciones previas
+          # install: Compila y empaqueta
+          mvnCommand: {{ .Values.mvnCommand }}
+          
+          # Ubicación del archivo settings.xml (relativa al pom.xml)
+          configFileLocation: .
+          
+          # Nombre del archivo de configuración de JFrog CLI
+          # Este archivo se genera automáticamente con 'jf mvn-config'
+          configFileName: .jfrog-pipelines
+          
+          # Entrada: El código fuente viene de este recurso Git
+          inputResources:
+            - name: maven_git_repo
+          
+          # Integración de Artifactory a usar
+          integrations:
+            - name: {{ .Values.artifactory }}
+          
+          # Entorno de ejecución
+          runtime:
+            # Tipo de entorno (image = usar contenedor Docker)
+            type: image
+            image:
+              # auto = detectar automáticamente la imagen basada en lenguaje
+              auto:
+                # Lenguaje: Java
+                language: java
+                # Versiones disponibles
+                versions:
+                  # Usar Java 17
+                  - "{{ .Values.javaVersion }}"
+          
+          # ============================================
+          # Configuración de Repositorios Maven
+          # ============================================
+          
+          # Repositorios para RESOLVER (descargar) dependencias
+          # resolverSnapshotRepo y resolverReleaseRepo deben ser 
+          # repositorios virtuales que incluyan los repositorios locales y remotos
+          
+          # Repositorio virtual para snapshots
+          resolverSnapshotRepo: {{ .Values.resolverSnapshotRepo }}
+          
+          # Repositorio virtual para releases
+          resolverReleaseRepo: {{ .Values.resolverRepo }}
+          
+          # Repositorios para DEPLOYER (publicar) artefactos
+          # Estos son típicamente repositorios locales
+          
+          # Repositorio local para publicar snapshots (durante desarrollo)
+          deployerSnapshotRepo: {{ .Values.deployerSnapshotRepo }}
+          
+          # Repositorio local para publicar releases (versiones finales)
+          deployerReleaseRepo: {{ .Values.deployerRepo }}
+          
+          # ============================================
+          # Seguridad
+          # ============================================
+          
+          # Forzar escaneo con Xray después de compilar
+          # Esto detecta vulnerabilidades, problemas de licencias, etc.
+          forceXrayScan: {{ .Values.xrayScanEnabled }}
+          
+          # Fallar el build si Xray encuentra vulnerabilidades críticas
+          # true = fallar; false = advertencia (por defecto)
+          failOnScan: {{ .Values.failOnXrayScan }}
+          
+          # ============================================
+          # Build Info
+          # ============================================
+          
+          # Publicar automáticamente la información de build a Artifactory
+          # Esta información incluye:
+          # - Todos los artefactos compilados
+          # - Todas las dependencias utilizadas (transitivas)
+          # - Variables de entorno
+          # - Timestamp y duración de compilación
+          # - Usuario que ejecutó el build
+          autoPublishBuildInfo: true
+          
+          # Salida: Los metadatos de build se guardan en este recurso
+          outputResources:
+            - name: maven_build_info
+      
+      # ============================================
+      # PASO 2: Publicar Información de Build
+      # ============================================
+      
+      - name: publish_build_info
+        type: PublishBuildInfo
+        
+        configuration:
+          
+          # Este paso depende del paso maven_build anterior
+          # Se ejecutará solo si maven_build es exitoso
+          inputSteps:
+            - name: maven_build
+          
+          # Guardar la información de build en este recurso
+          outputResources:
+            - name: maven_build_info
+      
+      # ============================================
+      # PASO 3: Escaneo de Seguridad Avanzado
+      # ============================================
+      # Este paso ejecuta un escaneo adicional con Xray
+      # Aunque ya se escanea en el paso maven_build, este es un paso explícito
+      
+      - name: security_scan
+        type: Bash
+        
+        configuration:
+          
+          # Depende del paso anterior
+          inputSteps:
+            - name: publish_build_info
+          
+          # Usar integración de Artifactory para comandos de CLI
+          integrations:
+            - name: {{ .Values.artifactory }}
+        
+        execution:
+          # Comandos a ejecutar en el paso
+          onExecute:
+            
+            # Mensaje informativo
+            - echo "Iniciando escaneo de seguridad con Xray..."
+            
+            # Usar JFrog CLI para escanear el build publicado
+            # Sintaxis: jf rt build-scan <nombre-build> <número-build>
+            - jf rt build-scan maven_ci_cd_pipeline $run_number
+            
+            # Mensaje de confirmación
+            - echo "Escaneo de seguridad completado"
+      
+      # ============================================
+      # PASO 4: Promover Build a Producción
+      # ============================================
+      # Mover los artefactos validados de un repositorio de staging
+      # a un repositorio de producción
+      
+      - name: promote_build
+        type: PromoteBuild
+        
+        configuration:
+          
+          # Repositorio de destino (debe ser un repositorio local)
+          targetRepository: {{ .Values.productionRepo }}
+          
+          # Incluir todas las dependencias en la promoción
+          # false = solo los artefactos principales
+          includeDependencies: false
+          
+          # Etiqueta de status para este build
+          status: "{{ .Values.releaseStatus }}"
+          
+          # Comentario asociado a la promoción
+          comment: "{{ .Values.promotionComment }}"
+          
+          # Copiar artefactos (true) o moverlos (false)
+          copy: false
+          
+          # Este paso depende del escaneo de seguridad
+          inputSteps:
+            - name: security_scan
+          
+          # Usar la información de build como entrada
+          inputResources:
+            - name: maven_build_info
+
+# ============================================
+# NOTAS Y EXPLICACIÓN
+# ============================================
+
+# 1. FLUJO DE EJECUCIÓN:
+#    maven_build → publish_build_info → security_scan → promote_build
+#
+# 2. VARIABLES TEMPLATING:
+#    Las variables con sintaxis {{ .Values.nombre }} se reemplazan
+#    con valores del archivo values.yml
+#
+# 3. RECURSOS PRINCIPALES:
+#    - maven_git_repo: Dispara el pipeline en cambios a Git
+#    - maven_build_info: Transporta metadatos entre pasos
+#
+# 4. PASOS NATIVOS:
+#    - MvnBuild: Compilación Maven con integración automática
+#    - PublishBuildInfo: Publica metadatos a Artifactory
+#    - PromoteBuild: Promociona artefactos entre repositorios
+#    - Bash: Ejecución de comandos personalizados
+#
+# 5. SEGURIDAD:
+#    - forceXrayScan: Escaneo automático de vulnerabilidades
+#    - build-scan CLI: Escaneo adicional y generar reportes
+#
+# 6. BEST PRACTICES:
+#    - Usar repositorios virtuales para resolver dependencias
+#    - Usar repositorios locales para desplegar
+#    - Incluir escaneo de seguridad en CI/CD
+#    - Usar pasos explícitos para cada responsabilidad
+#    - Documentar cada paso con comentarios

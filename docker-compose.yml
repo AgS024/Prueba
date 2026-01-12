@@ -1,0 +1,130 @@
+# Configuración de Docker Compose para JFrog Artifactory
+# Este archivo define la orquestación de PostgreSQL + JFrog Artifactory
+
+version: '3.8'
+
+services:
+  # ============================================
+  # Base de Datos PostgreSQL para Artifactory
+  # ============================================
+  postgresql:
+    image: postgres:16.8
+    container_name: artifactory-postgres
+    
+    # Variables de entorno para inicialización de PostgreSQL
+    environment:
+      # Base de datos
+      POSTGRES_DB: artifactorydb
+      # Usuario
+      POSTGRES_USER: artifactory
+      # Contraseña
+      POSTGRES_PASSWORD: password
+    
+    # Mapeo de puertos
+    # Interno:Externo
+    ports:
+      - "5432:5432"
+    
+    # Volúmenes para persistencia de datos
+    volumes:
+      # Los datos de PostgreSQL se persisten en este volumen
+      - postgres-data:/var/lib/postgresql/data
+    
+    # Red personalizada para comunicación entre contenedores
+    networks:
+      - jfrog-network
+    
+    # Política de reinicio
+    restart: unless-stopped
+    
+    # Etiquetas para organización
+    labels:
+      service: "database"
+      component: "artifactory"
+
+  # ============================================
+  # JFrog Artifactory (OSS - Open Source)
+  # ============================================
+  artifactory:
+    image: releases-docker.jfrog.io/jfrog/artifactory-oss:latest
+    container_name: artifactory
+    
+    # Este servicio depende de PostgreSQL
+    depends_on:
+      - postgresql
+    
+    # Variables de entorno para configuración de Artifactory
+    environment:
+      # Tipo de base de datos
+      JF_SHARED_DATABASE_TYPE: postgresql
+      
+      # Credenciales de PostgreSQL
+      JF_SHARED_DATABASE_USERNAME: artifactory
+      JF_SHARED_DATABASE_PASSWORD: password
+      
+      # URL de conexión a PostgreSQL
+      # postgresql es el nombre del servicio en Docker Compose
+      JF_SHARED_DATABASE_URL: "jdbc:postgresql://postgresql:5432/artifactorydb"
+      
+      # Driver JDBC
+      JF_SHARED_DATABASE_DRIVER: org.postgresql.Driver
+      
+      # Opcionales - Configuración JVM
+      # JAVA_OPTS: "-Xms512m -Xmx2g"
+    
+    # Mapeo de puertos
+    ports:
+      # Puerto 8081: Interfaz web de Artifactory
+      - "8081:8081"
+      # Puerto 8082: Router/API de Artifactory
+      - "8082:8082"
+    
+    # Volúmenes para persistencia de datos
+    volumes:
+      # Los datos de Artifactory se persisten aquí
+      - artifactory-data:/var/opt/jfrog/artifactory
+    
+    # Red personalizada
+    networks:
+      - jfrog-network
+    
+    # Política de reinicio
+    restart: unless-stopped
+    
+    # Health check para verificar que Artifactory está listo
+    healthcheck:
+      # Comando para verificar salud
+      test: ["CMD", "curl", "-f", "http://localhost:8082/artifactory/api/v1/system/ping"]
+      # Intervalo entre checks
+      interval: 30s
+      # Timeout por intento
+      timeout: 10s
+      # Reintentos antes de marcar como unhealthy
+      retries: 5
+      # Tiempo de espera inicial antes de primeros checks
+      start_period: 60s
+    
+    # Etiquetas
+    labels:
+      service: "artifactory"
+      component: "jfrog-platform"
+
+# ============================================
+# Definición de Volúmenes
+# ============================================
+volumes:
+  # Volumen para datos de PostgreSQL
+  postgres-data:
+    driver: local
+  
+  # Volumen para datos de Artifactory
+  artifactory-data:
+    driver: local
+
+# ============================================
+# Definición de Redes
+# ============================================
+networks:
+  # Red personalizada para comunicación entre servicios
+  jfrog-network:
+    driver: bridge

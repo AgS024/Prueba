@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- ============================================
+         Identificación del Proyecto
+         ============================================ -->
+    
+    <!-- Identificador único del grupo/organización -->
+    <groupId>com.ejemplo.jfrog</groupId>
+    
+    <!-- Identificador único del proyecto -->
+    <artifactId>ejemplo-maven-app</artifactId>
+    
+    <!-- Versión del proyecto -->
+    <version>1.0.0</version>
+    
+    <!-- Tipo de empaquetamiento (jar = librería Java)-->
+    <packaging>jar</packaging>
+
+    <!-- Nombre legible del proyecto -->
+    <name>Ejemplo Maven para JFrog</name>
+    
+    <!-- Descripción -->
+    <description>
+        Proyecto Maven simple de ejemplo para demostrar integración con JFrog Artifactory
+    </description>
+
+    <!-- ============================================
+         Propiedades del Proyecto
+         ============================================ -->
+    
+    <properties>
+        <!-- Versión de Java -->
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        
+        <!-- Encoding de archivos -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        
+        <!-- Versiones de dependencias -->
+        <junit.version>4.13.2</junit.version>
+    </properties>
+
+    <!-- ============================================
+         Dependencias
+         ============================================ -->
+    
+    <dependencies>
+        
+        <!-- JUnit para tests unitarios -->
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        
+    </dependencies>
+
+    <!-- ============================================
+         Build Configuration
+         ============================================ -->
+    
+    <build>
+        <plugins>
+            
+            <!-- Maven Compiler Plugin: Compilación de Java -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.10.1</version>
+                <configuration>
+                    <source>${maven.compiler.source}</source>
+                    <target>${maven.compiler.target}</target>
+                </configuration>
+            </plugin>
+            
+            <!-- Maven Surefire Plugin: Ejecución de tests -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>2.22.2</version>
+            </plugin>
+            
+            <!-- Maven JAR Plugin: Creación del JAR -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.2.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>com.ejemplo.jfrog.App</mainClass>
+                            <addClasspath>true</addClasspath>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+            
+        </plugins>
+    </build>
+
+</project>
